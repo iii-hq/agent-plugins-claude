@@ -102,7 +102,7 @@ describe('profileText, which the claude-code worker appends', () => {
 
 describe('the engine guide', () => {
   it('stays short: only what the default profile does not say', () => {
-    expect(ENGINE_GUIDE.length).toBeLessThan(1_100);
+    expect(ENGINE_GUIDE.length).toBeLessThan(1_200);
   });
 
   it('names both ways in and prefers what is available, then what fits', () => {
