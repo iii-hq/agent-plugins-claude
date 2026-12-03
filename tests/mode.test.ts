@@ -6,7 +6,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { activityHookEntry } from '../src/activity.js';
-import { profileCommand } from '../src/commands.js';
+import { ENGINE_NOTE, profileCommand, UNREACHABLE_NOTE } from '../src/commands.js';
+import { ENGINE_GUIDE } from '../src/remap.js';
 import {
   APPROVED_TOOLS,
   approveCallDecision,
@@ -45,25 +46,22 @@ describe('the iii agent (iii mode)', () => {
     expect(fm.name).toBe('iii');
     expect(fm.description.length).toBeGreaterThan(20);
     // Quoted: a plain YAML scalar cannot hold `: `.
-    expect(JSON.parse(fm.description)).toContain('default-mcp');
+    expect(JSON.parse(fm.description)).toContain('default profile');
     // iii profiles and operators pick models; the mode must not pin one.
     expect(fm.model).toBeUndefined();
   });
 
-  it('ships only a stub that loads default-mcp until sync replaces it', () => {
-    // `---` opens the file (Claude Code reads frontmatter only then); the
-    // generated note is the first line inside it, as a YAML comment.
-    const lines = file('agents/iii.md').split('\n');
-    expect(lines[0]).toBe('---');
-    expect(lines[1]).toMatch(/^# .*generated.*overwritten/i);
-    const body = file('agents/iii.md').replace(/^---\n[\s\S]*?\n---\n/, '');
-    expect(body).not.toMatch(/generated/i);
-    expect(body).toContain('default-mcp');
+  it('is a committed file that loads default and carries the engine guide', () => {
+    const md = file('agents/iii.md');
+    expect(md.split('\n')[0]).toBe('---');
+    const body = md.replace(/^---\n[\s\S]*?\n---\n/, '');
+    expect(body).toContain('`default`');
     expect(body).toContain('iii_get_agent');
     expect(body).toContain('activate: true');
-    // No second, hand-written copy of the profile's rules.
-    expect(body.length).toBeLessThan(800);
-    expect(body).not.toContain('iii_observations_poll');
+    expect(body).toContain('iii call directory::agents::get id=default');
+    expect(body).toContain(ENGINE_GUIDE);
+    // Nothing rewrites it any more, and it says nothing of the kind.
+    expect(md).not.toMatch(/generated|overwritten|syncs/i);
   });
 });
 
@@ -150,6 +148,28 @@ describe('the read-only directory calls', () => {
 });
 
 describe('plugin prompts point at iii_call and iii_observe', () => {
+  it('the static commands end with the same notes as the generated ones', () => {
+    for (const path of ['commands/profile.md', 'commands/skills.md']) {
+      expect(file(path).endsWith(UNREACHABLE_NOTE + ENGINE_NOTE), path).toBe(true);
+    }
+    expect(profileCommand({ id: 'writer' }).content.endsWith(UNREACHABLE_NOTE + ENGINE_NOTE)).toBe(
+      true,
+    );
+  });
+
+  it('every prompt presents both ways in, the MCP server and the iii CLI', () => {
+    for (const md of [
+      file('agents/iii.md'),
+      file('commands/profile.md'),
+      file('commands/skills.md'),
+      profileCommand({ id: 'writer' }).content,
+    ]) {
+      expect(md).toContain('iii_call');
+      expect(md).toContain('iii call');
+      expect(md).not.toContain('Do not\nwork around it with the `iii` CLI');
+    }
+  });
+
   it('/iii:profile', () => {
     const md = file('commands/profile.md');
     expect(md).toContain('iii_call');
@@ -241,9 +261,9 @@ describe('the active profile', () => {
     expect(profileCommand({ id: 'writer' }).content).toContain('activate: true');
   });
 
-  it('the iii agent starts from default-mcp', () => {
+  it('the iii agent starts from default', () => {
     const body = file('agents/iii.md');
-    expect(body).toContain('default-mcp');
+    expect(body).toContain('profile `default`');
     expect(body).toContain('activate: true');
   });
 

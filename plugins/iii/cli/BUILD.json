@@ -9,9 +9,10 @@
     "src/main.ts",
     "src/mcp.ts",
     "src/mode.ts",
+    "src/remap.ts",
     "src/session.ts",
     "src/troubleshoot.ts"
   ],
-  "inputs_sha256": "ff58bdc6e2b118e0d1cc7e28822c3cdf99e9da0b0ff6860b9ccdd6ad8237bf7a",
-  "output_sha256": "b2dfb9ac6d45c81dde636a12effaf13fdf3def14874c338f781fd034566fda83"
+  "inputs_sha256": "5550983798ab0cdfb708f4cdb6553204acb9db970828c929ae9f3eed1de0c81b",
+  "output_sha256": "9d4691e082e4d5f501ab7d781bd6a4f0ccc5fcc889a4de5d1962e001472c6377"
 }

@@ -37,8 +37,8 @@ export const TROUBLESHOOTING = {
     fix: 'Run /mcp in Claude Code: if the iii server is missing or failed, check the plugin is installed and enabled, and that mcp-server answers at III_MCP_URL (default http://127.0.0.1:3111/mcp).',
   },
   profile: {
-    anchor: 'the-default-mcp-profile-did-not-load',
-    fix: 'mcp-server answered, but not with the default-mcp profile: check that iii-directory runs on the engine.',
+    anchor: 'the-default-profile-did-not-load',
+    fix: 'mcp-server answered, but not with the default profile: check that iii-directory runs on the engine.',
   },
 } as const;
 

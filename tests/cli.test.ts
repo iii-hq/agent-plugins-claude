@@ -1,4 +1,4 @@
-import { link, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -105,54 +105,23 @@ describe('approve-call', () => {
 });
 
 describe('runCli', () => {
-  it('sync builds the iii agent from default-mcp', async () => {
-    const dir = await pluginDir();
-    const fetchFn = fakeFetch({
-      iii_call: agentsList(JSON.stringify([{ id: 'writer' }])),
-      iii_get_agent: (a) =>
-        JSON.stringify({ id: a.id, system_prompt: `${a.id} profile text, with iii_call.` }),
-    });
-    const t = io({}, fetchFn);
-    expect(await runCli(['sync', '--plugin-dir', dir, '--quiet'], t.io)).toBe(0);
-    const agent = await readFile(join(dir, 'agents', 'iii.md'), 'utf8');
-    expect(agent).toContain('name: iii');
-    expect(agent).toContain('default-mcp profile text, with iii_call.');
-  });
-
-  it('sync replaces the agent file whole instead of writing into it', async () => {
-    // A write in place can leave a truncated agent when the background hook
-    // is cut off; a temporary file renamed over it cannot. A hard link shows
-    // the difference: writing in place changes the other name too.
-    const dir = await pluginDir();
-    const other = join(dir, 'other.md');
-    await link(join(dir, 'agents', 'iii.md'), other);
-    const fetchFn = fakeFetch({
-      iii_call: agentsList(JSON.stringify([])),
-      iii_get_agent: (a) => JSON.stringify({ id: a.id, system_prompt: 'new prompt' }),
-    });
-    expect(await runCli(['sync', '--plugin-dir', dir, '--quiet'], io({}, fetchFn).io)).toBe(0);
-    expect(await readFile(join(dir, 'agents', 'iii.md'), 'utf8')).toContain('new prompt');
-    expect(await readFile(other, 'utf8')).toBe('---\nname: iii\n---\n\nUse iii_call.\n');
-    expect((await readdir(join(dir, 'agents'))).filter((f) => f.endsWith('.tmp'))).toEqual([]);
-  });
-
-  it('sync keeps the agent it has when default-mcp cannot be read', async () => {
+  it('sync writes the profile commands and leaves the committed iii agent alone', async () => {
     const dir = await pluginDir();
     const before = await readFile(join(dir, 'agents', 'iii.md'), 'utf8');
     const fetchFn = fakeFetch({
       iii_call: agentsList(JSON.stringify([{ id: 'writer' }])),
       iii_get_agent: () => {
-        throw new Error('directory::agents::get: no such agent default-mcp');
+        throw new Error('sync must not read a profile for the agent');
       },
     });
     const t = io({}, fetchFn);
     expect(await runCli(['sync', '--plugin-dir', dir, '--quiet'], t.io)).toBe(0);
     expect(await readFile(join(dir, 'agents', 'iii.md'), 'utf8')).toBe(before);
-    // The profile commands are still written, and recorded.
     expect(await readFile(join(dir, 'commands', 'writer.md'), 'utf8')).toContain('`writer`');
     expect(JSON.parse(await readFile(join(dir, '.generated-commands.json'), 'utf8'))).toEqual([
       'commands/writer.md',
     ]);
+    expect((await readdir(dir, { recursive: true })).filter((f) => f.endsWith('.tmp'))).toEqual([]);
   });
 
   it('session-start explains a bad address in the hook output instead of failing', async () => {

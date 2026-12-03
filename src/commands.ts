@@ -17,6 +17,7 @@
  */
 
 import { type AgentRow, slug } from './directory.js';
+import { ENGINE_GUIDE } from './remap.js';
 
 export type PluginFile = { path: string; content: string };
 
@@ -49,24 +50,21 @@ function shorten(text: string): string {
 
 /** Every plugin prompt says how to reach the engine. */
 export const ENGINE_NOTE = `
-While you work, act on the engine with \`iii_call\` (any function id, with a
-payload) instead of the \`iii\` CLI, and react to it with \`iii_observe\` (then
-\`iii_observations_poll\`, and \`iii_unobserve\` when done) instead of polling.
-Where a profile or skill says \`agent_call\` or \`harness::observe\`, use
-\`iii_call\` and \`iii_observe\`.
+${ENGINE_GUIDE}
 `;
 
-/** And what to say when mcp-server does not answer. */
+/** And what to say when neither way reaches it. */
 export const UNREACHABLE_NOTE = `
-If the \`iii\` MCP tools are missing, cannot connect, or a call fails, stop and
-tell the user what failed, quoting the error. (The iii plugin reaches the
-engine through the \`mcp-server\` worker at \`III_MCP_URL\`, default
-\`http://127.0.0.1:3111/mcp\`.) An error from the iii plugin
-ends with its fix and a link: pass both on. Otherwise point to the matching
-entry in the troubleshooting guide,
+If one way into the engine is missing or cannot connect, use the other. If
+neither works, stop and tell the user what failed, quoting the errors. (The
+\`iii_*\` MCP tools come from the \`mcp-server\` worker at \`III_MCP_URL\`,
+default \`http://127.0.0.1:3111/mcp\`; the \`iii\` CLI finds the engine through
+\`III_URL\` or the working directory's compose file.) An error from the iii
+plugin ends with its fix and a link: pass both on. Otherwise point to the
+matching entry in the troubleshooting guide,
 https://github.com/iii-hq/agent-plugins-claude#troubleshooting (for example
-"The iii tools are missing in Claude Code" or "A call is forbidden"). Do not
-work around it with the \`iii\` CLI.
+"The iii tools are missing in Claude Code" or "A call is forbidden"). Never
+retry a forbidden call the other way.
 `;
 
 export function profileCommand(row: AgentRow): PluginFile {

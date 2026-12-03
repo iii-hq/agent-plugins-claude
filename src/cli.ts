@@ -19,8 +19,9 @@
  *       Print which mcp-server was used, and what it reports.
  *
  *   index.mjs session-start [--url ...]
- *       A SessionStart hook: print the `default-mcp` profile as the hook's
- *       additionalContext, so every session starts on it.
+ *       A SessionStart hook: print the `default` profile, with its MCP
+ *       substitutions, as the hook's additionalContext, so every session
+ *       starts on it.
  *
  *   index.mjs activity
  *       A hook on every lifecycle event: hand the hook input to the
@@ -41,7 +42,7 @@ import { fileURLToPath } from 'node:url';
 import { writeProfileCommands } from './commands.js';
 import { agentFiles, renderSkill, renderSubagent, skillDirectories, slug } from './directory.js';
 import { McpClient, McpDirectory, resolveMcpUrl } from './mcp.js';
-import { agentFile, DEFAULT_PROFILE, sessionStartOutput } from './session.js';
+import { DEFAULT_PROFILE, sessionStartOutput } from './session.js';
 
 function option(argv: string[], name: string): string {
   const i = argv.indexOf(name);
@@ -63,7 +64,7 @@ function pluginRoot(argv: string[], env: NodeJS.ProcessEnv): string {
 /**
  * Write `path` through a temporary file in the same directory, renamed over
  * it: `sync` runs in the background at session start, and a process cut off
- * mid-write must not leave a truncated agent or command for the next session.
+ * mid-write must not leave a truncated command for the next session.
  */
 async function replaceFile(path: string, content: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
@@ -85,15 +86,9 @@ async function sync(dir: McpDirectory, argv: string[], io: CliIo): Promise<void>
     write: replaceFile,
     remove: (path) => rm(path, { force: true }),
   });
-  // The `iii` agent is built from default-mcp; if it cannot be read, the
-  // agent the plugin has stays.
-  const agent = await dir.getAgent(DEFAULT_PROFILE).catch(() => null);
-  if (agent?.system_prompt) {
-    await replaceFile(join(root, 'agents', 'iii.md'), agentFile(agent));
-  }
   if (!argv.includes('--quiet')) {
     io.stderr(
-      `profile commands in ${join(root, 'commands')}: ${result.written.length} written, ${result.removed.length} removed; iii agent ${agent?.system_prompt ? 'built from default-mcp' : 'unchanged (default-mcp could not be read)'}\n`,
+      `profile commands in ${join(root, 'commands')}: ${result.written.length} written, ${result.removed.length} removed\n`,
     );
   }
 }

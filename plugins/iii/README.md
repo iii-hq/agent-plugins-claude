@@ -3,7 +3,10 @@
 Agent profiles, skills and the engine itself, as slash commands and MCP
 tools. The plugin has no server of its own: its `iii` MCP server is the
 engine's [`mcp-server`](https://github.com/iii-hq/workers/tree/main/mcp-server) worker, over HTTP. Every
-call therefore goes through `mcp-server`, and so through rbac-proxy's rules.
+MCP call therefore goes through `mcp-server`, and so through rbac-proxy's
+rules. Agents can also reach the engine with the `iii` CLI, and use
+whichever way is available, then whichever fits the task: see
+[Two ways into the engine](#two-ways-into-the-engine).
 It works in two places:
 
 - **Inside the `claude-code` worker**, with nothing to install. The worker
@@ -13,11 +16,11 @@ It works in two places:
   and `<workspace>/.iii-plugin` on the terminal host for terminal sessions
   (when `setup_workspace` is on). A headless turn's copy lives in a private
   directory of its own (`mkdtemp`, mode 0700), removed when the turn ends.
-  The worker points the plugin, and its `default-mcp` SessionStart hook, at
+  The worker points the plugin, and its SessionStart hook, at
   the engine's mcp-server (the http worker's address plus `/mcp`, or
   `III_PLUGIN_MCP_URL`). When the engine runs no mcp-server, it installs the
-  plugin without its MCP server and without default-mcp, so the session works
-  through the `iii` CLI as before, and says so. It also adds what only it
+  plugin without its MCP server, so the session works through the `iii` CLI
+  alone, and says so. It also adds what only it
   can: the `iii-runtime` skill (only without mcp-server), and the `/iii:<profile>`
   commands, generated fresh for each session. The hooks that report every
   turn onto `claude::on-agent-event` are part of the plugin itself (see
@@ -32,9 +35,10 @@ It works in two places:
   or, from a checkout of that repository,
   `claude --plugin-dir /path/to/agent-plugins-claude/plugins/iii`.
 
-Both need `mcp-server` running on the engine, behind rbac-proxy: see its
-README. Without it the `iii` tools are missing, and every `/iii:*` command
-says so instead of guessing. The plugin's hooks need Node 22+.
+Both expect `mcp-server` running on the engine, behind rbac-proxy: see its
+README. Without it the `iii_*` tools are missing: the agent then works
+through the `iii` CLI where it can, and every `/iii:*` command says what is
+missing instead of guessing. The plugin's hooks need Node 22+.
 
 ## Connecting to mcp-server
 
@@ -52,6 +56,30 @@ workers set.
 
 Ask the agent for `iii_status`: it reports the server, its `access_control`
 (`rbac-proxy` and the rules in force) and the session's `active_profile`.
+
+## Two ways into the engine
+
+An agent reaches the engine one of two ways, and both call the same
+functions:
+
+- **The MCP server**: the `iii_*` tools below, from the engine's mcp-server
+  worker. Calls go through rbac-proxy, so the operator's rules for agents
+  apply, and only this way can observe (`iii_observe`), store a secret
+  (`iii_secret_store`) or activate a profile (`iii_get_agent`).
+- **The `iii` CLI**: `iii call <function_id> --json '<payload>'` from the
+  agent's shell, with `iii call <function_id> --help` for a contract. It
+  connects to the engine directly (`III_URL`, else the working directory's
+  compose file), not through rbac-proxy, streams a function's output, and
+  suits long-running calls and results piped through shell tools.
+
+The agent uses whichever is available first, then whichever fits the task
+better. It never retries a call rbac-proxy refused (`FORBIDDEN`) through the
+CLI. The engine's profiles are written for the iii harness, so the same
+guide also says what replaces each harness tool: `iii_call` or `iii call`
+for `agent_call`, `iii_observe` for `harness::observe`, `iii_unobserve` and
+`iii_observers` for `harness::unobserve` and `harness::observers::list`, and
+the client's own question tool for `harness::ask`. It also lifts the
+profile's rule never to run the `iii` CLI.
 
 ## When something fails
 
@@ -81,18 +109,26 @@ engine appears from the next session on.
 
 ## The active profile
 
-Every session starts on `default-mcp`: the plugin's SessionStart hook
+Every session starts on the `default` profile: the plugin's SessionStart hook
 (`cli/index.mjs session-start`) reads it from mcp-server and adds it to the
-session's context. (mcp-server's instructions ask the agent to load it too,
+session's context, with the substitutions that map its harness tools onto
+mcp-server's (`src/remap.ts`): `iii_call { function_id, payload }` for
+`agent_call`, `iii_observe` / `iii_observations_poll` for `harness::observe`,
+`iii_unobserve` and `iii_observers` for `harness::unobserve` and
+`harness::observers::list`, the client's own question tool for `harness::ask`,
+and the MCP skills (`iii-directory/for-mcp-agents`, `ade`,
+`ade/for-mcp-agents`). (mcp-server's instructions ask the agent to load a profile too,
 but Claude Code defers MCP tools until they are needed, so a session that
 starts on a small question would not.) Loading a profile with `/iii:profile
 <id>` or `/iii:<profile>` activates it with `iii_get_agent { activate: true }`.
 
 mcp-server records the active profile per MCP session, and `iii_status`
-reports it as `active_profile` (`default-mcp` until another is activated), so
+reports it as `active_profile` (`default-mcp`, mcp-server's own name for the
+session-start profile, until another is activated; `/iii:profile` shows it as
+`default`), so
 `/iii:profile` shows it even after the conversation was compacted. A renewed
 MCP session (mcp-server ends one idle for 30 minutes; each `claude -p` run
-is a new one) starts on `default-mcp` again; `/iii:profile` says so when the
+is a new one) starts on `default` again; `/iii:profile` says so when the
 conversation follows another profile.
 
 ## Tools
@@ -121,19 +157,20 @@ Claude Code's permission modes (default, accept edits, plan, auto, bypass)
 are built in; a plugin cannot add one. What the plugin adds sits on top of
 whichever mode is active:
 
-- **default-mcp, appended.** Every session gets the `default-mcp` profile in
-  addition to Claude Code's own system prompt, never in place of it.
-  Standalone, the SessionStart hook (`cli/index.mjs session-start`) adds it.
-  In the worker, headless turns append it to the system prompt and terminal
-  sessions get `--append-system-prompt-file <plugin>/default-mcp.md` (an
-  `--append-system-prompt` in the terminal args wins, and the worker says so).
-- **The `iii` agent** (`agents/iii.md`), for `claude --agent iii:iii`. Its
-  body is the `default-mcp` prompt: the worker writes it when it installs
-  the plugin, and standalone `sync` rewrites it at session start, so there is
-  no hand-written copy. Until the first sync, the committed file only says
-  to load `default-mcp`. An agent replaces Claude Code's system prompt, so
-  the worker never starts sessions with it; it is there for people who want
-  that.
+- **default, appended.** Every session gets the `default` profile, with the
+  engine guide (`src/remap.ts`: the two ways in, and what replaces each
+  harness tool), in addition to Claude Code's own system prompt, never in
+  place of it. Standalone, the SessionStart hook (`cli/index.mjs
+  session-start`) adds it. In the worker, headless turns append it to the
+  system prompt and terminal sessions get it through
+  `--append-system-prompt-file` (an `--append-system-prompt` in the terminal
+  args wins, and the worker says so).
+- **The `iii` agent** (`agents/iii.md`), for `claude --agent iii:iii`. A
+  committed file, never rewritten: it tells the agent to load `default` from
+  the engine (`iii_get_agent`, or `iii call directory::agents::get` without
+  the MCP tools) and carries the engine guide. An agent replaces Claude
+  Code's system prompt, so the worker never starts sessions with it; it is
+  there for people who want that.
 - **Read-only tools are pre-approved** by a PreToolUse hook: `iii_status`,
   `iii_get_agent`, `iii_observations_poll`, `iii_observations_sse`,
   `iii_observers`, `iii_unobserve`.
@@ -149,9 +186,8 @@ whichever mode is active:
   the `Bash(iii *)` a turn already has. With the worker's `approval_gate` on,
   those two go through the gate instead, and `iii_secret_store` always does.
 
-Every `/iii:*` command carries the same rule: `iii_call` instead of the `iii`
-CLI, `iii_observe` instead of polling, and `agent_call` / `harness::observe`
-in harness-written profiles mean `iii_call` / `iii_observe` here.
+Every `/iii:*` command and the `iii` agent carry the same engine guide; see
+[Two ways into the engine](#two-ways-into-the-engine).
 
 ## Activity reports
 
@@ -179,10 +215,10 @@ the SessionStart and approval hooks above and never change their answers.
 
 ```sh
 node plugins/iii/cli/index.mjs status   # which mcp-server, and what it reports
-node plugins/iii/cli/index.mjs sync     # regenerate /iii:<profile> commands and the iii agent now
+node plugins/iii/cli/index.mjs sync     # regenerate the /iii:<profile> commands now
 node plugins/iii/cli/index.mjs export   # profiles as native ~/.claude/agents/iii-<id>.md
 node plugins/iii/cli/index.mjs export --skills --target ./.claude --include-hidden
-node plugins/iii/cli/index.mjs session-start  # what the default-mcp hook adds
+node plugins/iii/cli/index.mjs session-start  # what the SessionStart hook adds
 echo '{"hook_event_name":"Stop","session_id":"test"}' | node plugins/iii/cli/index.mjs activity  # one activity report
 ```
 

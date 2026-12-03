@@ -3,9 +3,10 @@
  * permission mode: those are built in (default, accept edits, plan, auto,
  * bypass) and a plugin cannot add one. The pieces:
  *
- *   - the `iii` agent (`plugins/iii/agents/iii.md`), built from the default-mcp
- *     profile, which a session runs as only with `--agent iii:iii` (it then
- *     replaces Claude Code's system prompt);
+ *   - the `iii` agent (`plugins/iii/agents/iii.md`), a committed file that
+ *     loads the default profile with the engine guide, which a session runs
+ *     as only with `--agent iii:iii` (it then replaces Claude Code's system
+ *     prompt);
  *   - a PreToolUse hook that pre-approves the plugin's read-only tools in
  *     whatever permission mode is active, and
  *   - a PreToolUse hook on `iii_call` that pre-approves only the read-only

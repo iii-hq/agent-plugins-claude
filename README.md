@@ -2,10 +2,13 @@
 
 The `iii` plugin connects Claude Code to a running [iii](https://github.com/iii-hq) engine.
 It adds the engine's MCP tools (`iii_call`, `iii_observe`, profiles and skills), starts every
-session on the engine's `default-mcp` agent profile, and gives you `/iii:profile`,
-`/iii:skills` and one `/iii:<profile>` command per visible profile. Every call goes through
-the engine's [`mcp-server`](https://github.com/iii-hq/workers/tree/main/mcp-server) worker,
-so rbac-proxy's rules apply. Details: [plugins/iii/README.md](plugins/iii/README.md).
+session on the engine's `default` agent profile (with `iii_call` for `agent_call`,
+`iii_observe` for `harness::observe`, and the other MCP substitutions), and gives you `/iii:profile`,
+`/iii:skills` and one `/iii:<profile>` command per visible profile. Agents reach the engine two
+ways: those MCP tools, served by the engine's
+[`mcp-server`](https://github.com/iii-hq/workers/tree/main/mcp-server) worker behind
+rbac-proxy, and the `iii` CLI (`iii call`). They use whichever is available, then whichever
+fits the task better. Details: [plugins/iii/README.md](plugins/iii/README.md).
 
 ## Set up iii to serve it
 
@@ -64,7 +67,7 @@ claude plugin uninstall iii@iii
 
 ## Check it
 
-Start `claude` and run `/iii:profile`: it shows the active profile (`default-mcp`) and the
+Start `claude` and run `/iii:profile`: it shows the active profile (`default`) and the
 profiles on your engine. `/mcp` lists the `iii` server as connected.
 
 If mcp-server does not start, its log says why (`iii call compose::status` shows its state):
@@ -178,8 +181,8 @@ with `III_MCP_URL` set to it (see [Install the plugin](#install-the-plugin)).
 ## Why a plugin
 
 mcp-server already tells every MCP client how to work with iii: its instructions say
-to load the `default-mcp` profile with `iii_get_agent`, to use `iii_call` instead of the
-`iii` CLI, and to observe instead of polling. A plain MCP connection works without this
+to load a profile with `iii_get_agent`, to use `iii_call`, and to observe instead of
+polling. A plain MCP connection works without this
 plugin:
 
 ```sh
@@ -204,12 +207,19 @@ The plugin adds what instructions cannot:
   turns. They print nothing and never fail the session: with no CLI or no engine
   running, the report is dropped within a few seconds.
 - **The current profile from the first message.** The SessionStart hook loads
-  `default-mcp` from the running engine into every session, so a profile changed on the
+  `default` from the running engine into every session, with the substitutions that map
+  its harness tools onto mcp-server's (`iii_call` for `agent_call`, `iii_observe` for
+  `harness::observe`, and so on), so a profile changed on the
   engine reaches the next session as it is now, not as a copy written into a prompt.
+- **Two ways in.** The guide that comes with the profile presents both the MCP tools and
+  the `iii` CLI, says to use whichever is available and then whichever fits the task
+  (the MCP tools to observe, store secrets and load profiles; the CLI for streaming
+  output, long calls and shell pipelines), and never to retry a call rbac-proxy refused
+  through the CLI, which connects to the engine directly.
 - **Commands and an agent from your engine.** A background sync writes one
-  `/iii:<profile>` command for each profile on your engine, and the `iii` agent
-  (`claude --agent iii:iii`) built from `default-mcp`. `/iii:profile` and `/iii:skills`
-  browse and switch them.
+  `/iii:<profile>` command for each profile on your engine. The committed `iii` agent
+  (`claude --agent iii:iii`) loads `default` from the engine with the same guide.
+  `/iii:profile` and `/iii:skills` browse and switch them.
 - **Errors that say how to fix them.** Every error from the plugin ends with a one-line
   fix and a link to the matching [troubleshooting](#troubleshooting) entry.
 
@@ -288,9 +298,9 @@ The error says `FORBIDDEN`: rbac-proxy does not let agents call that function.
    [mcp-server is not reachable](#mcp-server-is-not-reachable).
 3. After a fix, run `/mcp` and reconnect, or start a new session.
 
-### The default-mcp profile did not load
+### The default profile did not load
 
-The session started without the `default-mcp` profile, though mcp-server answered.
+The session started without the `default` profile, though mcp-server answered.
 
 1. Check `iii-directory` is `ready` in `iii call compose::status`; it serves the profiles.
 2. Check rbac-proxy exposes the profile functions to agents (`expose_functions`), then

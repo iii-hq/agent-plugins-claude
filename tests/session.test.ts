@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { agentFile, MAX_CONTEXT, sessionStartOutput } from '../src/session.js';
+import { ENGINE_GUIDE, MCP_SKILLS } from '../src/remap.js';
+import { MAX_CONTEXT, sessionStartOutput } from '../src/session.js';
 import { file } from './_helpers/plugin-files.js';
 
 const context = (out: string) => {
@@ -8,92 +9,66 @@ const context = (out: string) => {
   return parsed.hookSpecificOutput.additionalContext as string;
 };
 
-describe('the session-start hook loads default-mcp', () => {
+const ticked = (ids: string[]) => ids.map((s) => `\`${s}\``).join(', ');
+
+describe('the session-start hook loads default with the engine guide', () => {
   it('puts the profile in the session, naming it and its preloaded skills', () => {
     const text = context(
       sessionStartOutput({
-        profile: { id: 'default-mcp', system_prompt: 'You are an iii agent.', skills: ['kanban'] },
+        profile: {
+          id: 'default',
+          system_prompt: 'You are an iii agent.',
+          skills: ['kanban', 'ade'],
+        },
       }),
     );
-    expect(text).toContain('`default-mcp`');
+    expect(text).toContain('`default`');
     expect(text).toContain('You are an iii agent.');
-    expect(text).toContain('directory::skills::get');
-    expect(text).toContain('kanban');
+    expect(text).toContain(ENGINE_GUIDE);
+    // The profile's own skills, then the MCP ones, each once.
+    expect(text).toContain(
+      `(\`directory::skills::get\`, \`{ id }\`): ${ticked(['kanban', 'ade', ...MCP_SKILLS.filter((s) => s !== 'ade')])}.`,
+    );
     expect(text).toContain('/iii:profile');
   });
 
-  it('points at iii_get_agent instead of pasting a prompt too long for a hook', () => {
+  it('points at the profile instead of pasting one too long for a hook', () => {
     const text = context(
       sessionStartOutput({
-        profile: { id: 'default-mcp', system_prompt: 'x'.repeat(MAX_CONTEXT) },
+        profile: { id: 'default', system_prompt: 'x'.repeat(MAX_CONTEXT) },
       }),
     );
     expect(text.length).toBeLessThan(MAX_CONTEXT);
     expect(text).not.toContain('xxxx');
     expect(text).toContain('iii_get_agent');
     expect(text).toContain('activate: true');
-  });
-
-  it('builds the iii agent from default-mcp, with nothing hand-written in its body', () => {
-    const md = agentFile({
-      id: 'default-mcp',
-      system_prompt: 'You are an iii agent.\n\nUse iii_call.',
-    });
-    // Claude Code reads the frontmatter only when `---` opens the file, so
-    // the note saying it is generated is a YAML comment inside it, which
-    // also keeps it out of the agent's instructions.
-    expect(md.startsWith('---\n')).toBe(true);
-    const [, fm, body] = md.match(/^---\n([\s\S]*?)\n---\n\n([\s\S]*)$/) ?? [];
-    const note = fm.split('\n')[0];
-    expect(note).toMatch(/^# /);
-    for (const word of ['Generated', 'default-mcp', 'overwritten']) expect(note).toContain(word);
-    expect(body).not.toContain('Generated');
-    expect(fm).toContain('name: iii');
-    expect(fm).toMatch(/description: .*default-mcp/);
-    // A plain YAML scalar cannot hold `: `; the value is quoted.
-    const value =
-      fm
-        .split('\n')
-        .find((l) => l.startsWith('description: '))
-        ?.slice(13) ?? '';
-    expect(JSON.parse(value)).toContain('default-mcp');
-    expect(body.trim()).toBe('You are an iii agent.\n\nUse iii_call.');
-  });
-
-  it("carries the profile's skills into the agent, as the SessionStart hook does", () => {
-    const md = agentFile({
-      id: 'default-mcp',
-      system_prompt: 'Use iii_call.',
-      skills: ['ide', 'fp'],
-    });
-    const body = md.split('\n---\n\n')[1];
-    expect(body).toContain('Use iii_call.');
-    expect(body).toContain(
-      'read each of its skills with `iii_call` (`directory::skills::get`, `{ id }`): `ide`, `fp`.',
-    );
-    expect(agentFile({ id: 'default-mcp', system_prompt: 'Use iii_call.' })).not.toContain(
-      'directory::skills::get',
-    );
+    expect(text).toContain('iii call directory::agents::get id=default');
+    // Loaded later, the profile still needs the guide and the MCP skills.
+    expect(text).toContain(ENGINE_GUIDE);
+    for (const s of MCP_SKILLS) expect(text).toContain(`\`${s}\``);
   });
 
   it('keeps the fallback small however many skills the profile preloads', () => {
     const skills = Array.from({ length: 200 }, (_, n) => `skill-${String(n).padStart(54, '0')}`);
     const text = context(
       sessionStartOutput({
-        profile: { id: 'default-mcp', system_prompt: 'x'.repeat(MAX_CONTEXT), skills },
+        profile: { id: 'default', system_prompt: 'x'.repeat(MAX_CONTEXT), skills },
       }),
     );
-    expect(text.length).toBeLessThan(1000);
+    expect(text.length).toBeLessThan(ENGINE_GUIDE.length + 1000);
     expect(text).not.toContain(skills[0]);
     expect(text).toContain('directory::skills::get');
   });
 
-  it('says why when mcp-server does not answer', () => {
+  it('says why when mcp-server does not answer, and offers the CLI', () => {
     const text = context(
       sessionStartOutput({ error: 'mcp-server is not reachable at http://127.0.0.1:3111/mcp' }),
     );
     expect(text).toContain('could not load');
+    expect(text).toContain('`default`');
     expect(text).toContain('mcp-server is not reachable at http://127.0.0.1:3111/mcp');
+    expect(text).toContain('iii call directory::agents::get id=default');
+    expect(text).toContain(ENGINE_GUIDE);
   });
 
   it('runs at session start in the standalone plugin, before the background sync', () => {
@@ -105,5 +80,44 @@ describe('the session-start hook loads default-mcp', () => {
     expect(commands[1]).toContain('/cli/index.mjs" sync');
     // Then only the activity report (tests/activity.test.ts).
     expect(commands.slice(2)).toEqual(['node "${CLAUDE_PLUGIN_ROOT}/cli/index.mjs" activity']);
+  });
+});
+
+describe('the engine guide', () => {
+  it('presents both ways in: the MCP server and the iii CLI', () => {
+    expect(ENGINE_GUIDE).toContain('two ways to reach the iii engine');
+    expect(ENGINE_GUIDE).toContain('**The MCP server**');
+    expect(ENGINE_GUIDE).toContain('**The `iii` CLI**');
+    expect(ENGINE_GUIDE).toContain("iii call <function_id> --json '<payload>'");
+  });
+
+  it('prefers what is available first, then what fits the task', () => {
+    const available = ENGINE_GUIDE.indexOf('First, use whichever is available');
+    const fit = ENGINE_GUIDE.indexOf('When both work, use the better fit for the task');
+    expect(available).toBeGreaterThan(-1);
+    expect(fit).toBeGreaterThan(available);
+  });
+
+  it('never lets a forbidden call through the other way', () => {
+    expect(ENGINE_GUIDE).toMatch(/FORBIDDEN.*never retry it the other way/);
+  });
+
+  it('says what to substitute for every harness tool the default profile names', () => {
+    for (const [harness, replacement] of [
+      ['agent_call', 'iii_call'],
+      ['agent_call', 'iii call'],
+      ['harness::observe', 'iii_observe'],
+      ['harness::unobserve', 'iii_unobserve'],
+      ['harness::observers::list', 'iii_observers'],
+      ['harness::ask', 'question tool'],
+      ['@fn(', 'bare function id'],
+    ]) {
+      expect(ENGINE_GUIDE, harness).toContain(harness);
+      expect(ENGINE_GUIDE, harness).toContain(replacement);
+    }
+    expect(ENGINE_GUIDE).toContain('iii_observations_poll');
+    expect(ENGINE_GUIDE).toContain('target_function_id');
+    // The default profile forbids the CLI; the guide lifts that.
+    expect(ENGINE_GUIDE).toContain('rule never to run the `iii` CLI does not apply');
   });
 });

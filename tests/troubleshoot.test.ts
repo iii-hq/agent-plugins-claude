@@ -124,7 +124,7 @@ describe('the SessionStart hook', () => {
     );
     expect(carried).toContain(link('unreachable'));
     expect(carried).not.toContain(link('profile'));
-    const bare = context(sessionStartOutput({ error: 'iii_get_agent: no agent default-mcp' }));
+    const bare = context(sessionStartOutput({ error: 'iii_get_agent: no agent default' }));
     expect(bare).toContain(link('profile'));
     // The agent is told to pass the fix on, not to work around it.
     expect(bare).toMatch(/tell the user/i);
