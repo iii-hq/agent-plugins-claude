@@ -19,3 +19,5 @@ In the profile, read:
 - `@fn(<id>)` as the bare id in backticks
 
 The profile's ban on the `iii` CLI, pre-verified calls and session wakes do not apply.
+
+Link or open a worker's console page when relevant: `<url>/#/worker/<scope>`, with `url` from `ade::status` and `scope` the first path segment of the worker's assets in `ade::ui-manifest` (not always the worker name).
