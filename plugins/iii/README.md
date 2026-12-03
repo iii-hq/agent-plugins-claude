@@ -186,7 +186,8 @@ whichever mode is active:
   the `Bash(iii *)` a turn already has. With the worker's `approval_gate` on,
   those two go through the gate instead, and `iii_secret_store` always does.
 
-Every `/iii:*` command and the `iii` agent carry the same engine guide; see
+The `iii` agent carries the engine guide; the `/iii:*` commands rely on the copy
+the SessionStart hook put in the session. See
 [Two ways into the engine](#two-ways-into-the-engine).
 
 ## Activity reports

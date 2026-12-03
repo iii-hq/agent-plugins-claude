@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { activityHookEntry } from '../src/activity.js';
-import { ENGINE_NOTE, profileCommand, UNREACHABLE_NOTE } from '../src/commands.js';
+import { profileCommand, UNREACHABLE_NOTE } from '../src/commands.js';
 import { ENGINE_GUIDE } from '../src/remap.js';
 import {
   APPROVED_TOOLS,
@@ -147,45 +147,30 @@ describe('the read-only directory calls', () => {
   });
 });
 
-describe('plugin prompts point at iii_call and iii_observe', () => {
-  it('the static commands end with the same notes as the generated ones', () => {
-    for (const path of ['commands/profile.md', 'commands/skills.md']) {
-      expect(file(path).endsWith(UNREACHABLE_NOTE + ENGINE_NOTE), path).toBe(true);
-    }
-    expect(profileCommand({ id: 'writer' }).content.endsWith(UNREACHABLE_NOTE + ENGINE_NOTE)).toBe(
-      true,
-    );
-  });
+describe('plugin prompts', () => {
+  const commands = () => [
+    file('commands/profile.md'),
+    file('commands/skills.md'),
+    profileCommand({ id: 'writer' }).content,
+  ];
 
-  it('every prompt presents both ways in, the MCP server and the iii CLI', () => {
-    for (const md of [
-      file('agents/iii.md'),
-      file('commands/profile.md'),
-      file('commands/skills.md'),
-      profileCommand({ id: 'writer' }).content,
-    ]) {
-      expect(md).toContain('iii_call');
-      expect(md).toContain('iii call');
-      expect(md).not.toContain('Do not\nwork around it with the `iii` CLI');
+  it('the commands end with the failure note and never repeat the engine guide', () => {
+    for (const md of commands()) {
+      expect(md.endsWith(UNREACHABLE_NOTE)).toBe(true);
+      // The session already has the guide from the SessionStart hook.
+      expect(md).not.toContain('You are outside the iii harness');
     }
   });
 
-  it('/iii:profile', () => {
-    const md = file('commands/profile.md');
-    expect(md).toContain('iii_call');
-    expect(md).toContain('iii_observe');
+  it('loading a profile names the CLI way in too', () => {
+    for (const md of [file('commands/profile.md'), profileCommand({ id: 'writer' }).content])
+      expect(md).toContain('iii call directory::agents::get id=');
   });
 
-  it('/iii:skills', () => {
-    const md = file('commands/skills.md');
+  it('the iii agent carries the guide, with both ways in', () => {
+    const md = file('agents/iii.md');
     expect(md).toContain('iii_call');
-    expect(md).toContain('iii_observe');
-  });
-
-  it('generated /iii:<profile> commands', () => {
-    const md = profileCommand({ id: 'writer' }).content;
-    expect(md).toContain('iii_call');
-    expect(md).toContain('iii_observe');
+    expect(md).toContain('iii call');
   });
 
   it('the plugin README documents the tools and the mode', () => {
@@ -245,14 +230,12 @@ describe('the active profile', () => {
     const noArgs = md.slice(md.indexOf('**No arguments:**'), md.indexOf('**Otherwise**'));
     expect(noArgs).toContain('iii_status');
     expect(noArgs).toContain('active_profile');
-    expect(noArgs).toContain('default-mcp');
     expect(noArgs.indexOf('active_profile')).toBeLessThan(
       noArgs.indexOf('directory::agents::list'),
     );
     // mcp-server tracks it per MCP session: a renewed session starts at null
     // while the conversation may still follow a profile.
     expect(noArgs).toContain('renewed');
-    expect(noArgs).toContain('30 minutes');
     expect(frontmatter(md)['allowed-tools']).toContain(tool('iii_status'));
   });
 

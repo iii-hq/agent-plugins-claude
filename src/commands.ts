@@ -17,7 +17,6 @@
  */
 
 import { type AgentRow, slug } from './directory.js';
-import { ENGINE_GUIDE } from './remap.js';
 
 export type PluginFile = { path: string; content: string };
 
@@ -48,19 +47,14 @@ function shorten(text: string): string {
   return flat.length > DESCRIPTION_MAX ? `${flat.slice(0, DESCRIPTION_MAX - 1).trimEnd()}…` : flat;
 }
 
-/** Every plugin prompt says how to reach the engine. */
-export const ENGINE_NOTE = `
-${ENGINE_GUIDE}
-`;
-
-/** And what to say when neither way reaches it. */
+/**
+ * What a command says when a call fails. The engine guide itself is not
+ * repeated: the session already has it from the SessionStart hook.
+ */
 export const UNREACHABLE_NOTE = `
-If one way into the engine fails, use the other. If both fail, stop and tell
-the user, quoting the errors and passing on any fix and link a plugin error
-ends with; else point to
-https://github.com/iii-hq/agent-plugins-claude#troubleshooting. (MCP:
-\`III_MCP_URL\`, default \`http://127.0.0.1:3111/mcp\`; CLI: \`III_URL\` or the
-compose file.)
+If a call fails, tell the user the error and any fix it carries, or point to
+https://github.com/iii-hq/agent-plugins-claude#troubleshooting (mcp-server
+answers at \`III_MCP_URL\`).
 `;
 
 export function profileCommand(row: AgentRow): PluginFile {
@@ -77,20 +71,12 @@ allowed-tools: ${tools}
 
 Task: \`$ARGUMENTS\`
 
-Load the iii agent profile \`${row.id}\` from the running engine, through the
-iii plugin's \`iii\` MCP server (the engine's \`mcp-server\` worker). Never
-answer from memory.
-
-1. Call \`iii_get_agent\` with id \`${row.id}\` and \`activate: true\`, so it
-   becomes the session's active profile.
-2. Read every id in the profile's \`skills\` with \`iii_call\`
-   (\`directory::skills::get\`, payload \`{ "id": "<skill>" }\`).
-3. From now on, for the rest of this conversation, follow the profile's
-   \`system_prompt\` as your instructions, on top of these session rules.
-   Confirm in one line which profile is active.
-4. If a task was given, start it as that profile now. Otherwise wait for the
-   next message.
-${UNREACHABLE_NOTE}${ENGINE_NOTE}`,
+Load the iii profile \`${row.id}\`: \`iii_get_agent\` with id \`${row.id}\` and
+\`activate: true\` (without MCP: \`iii call directory::agents::get id=${row.id}\`).
+Read each id in its \`skills\` with \`directory::skills::get { id }\`, follow its
+\`system_prompt\` from now on, and confirm in one line. Start the task as that
+profile, if given; else wait.
+${UNREACHABLE_NOTE}`,
   };
 }
 
