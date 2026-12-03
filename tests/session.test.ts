@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ENGINE_GUIDE, MCP_SKILLS } from '../src/remap.js';
-import { MAX_CONTEXT, sessionStartOutput } from '../src/session.js';
+import { MAX_CONTEXT, profileText, sessionStartOutput } from '../src/session.js';
 import { file } from './_helpers/plugin-files.js';
 
 const context = (out: string) => {
@@ -80,6 +80,23 @@ describe('the session-start hook loads default with the engine guide', () => {
     expect(commands[1]).toContain('/cli/index.mjs" sync');
     // Then only the activity report (tests/activity.test.ts).
     expect(commands.slice(2)).toEqual(['node "${CLAUDE_PLUGIN_ROOT}/cli/index.mjs" activity']);
+  });
+});
+
+describe('profileText, which the claude-code worker appends', () => {
+  it('is the guide, the prompt, then the skills to read', () => {
+    const text = profileText({
+      id: 'default',
+      system_prompt: 'You are an iii agent.',
+      skills: ['kanban'],
+    });
+    expect(text).toBe(
+      [
+        ENGINE_GUIDE,
+        'You are an iii agent.',
+        `Before your first task, read each of its skills with \`iii_call\` (\`directory::skills::get\`, \`{ id }\`): ${ticked(['kanban', ...MCP_SKILLS])}.`,
+      ].join('\n\n'),
+    );
   });
 });
 

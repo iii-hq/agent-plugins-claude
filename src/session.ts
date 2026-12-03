@@ -31,6 +31,19 @@ function preloadLine(skills: string[]): string {
     : '';
 }
 
+/**
+ * A profile as instructions in Claude Code: the engine guide, its prompt,
+ * then the line asking for its skills and the MCP ones. The claude-code
+ * worker imports this (its build copies this module): it appends this text
+ * to headless turns and terminal sessions, which have no SessionStart hook.
+ */
+export function profileText(profile: AgentProfile): string {
+  const prompt = (profile.system_prompt ?? '').trim();
+  return [ENGINE_GUIDE, prompt, preloadLine(withMcpSkills(profile.skills))]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
 /** The hook's stdout, for the profile mcp-server returned or the error it hit. */
 export function sessionStartOutput(result: { profile: AgentProfile } | { error: string }): string {
   if ('error' in result) {
