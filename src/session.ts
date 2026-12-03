@@ -1,11 +1,8 @@
 /**
  * What the plugin's SessionStart hook adds to a new session: the `default`
- * profile, read from mcp-server, with the guide to the two ways into the
- * engine and what replaces each harness tool (`./remap.ts`). mcp-server's
- * instructions ask the agent to load a profile, but Claude Code defers MCP
- * tools until they are searched for, so a session that starts on a small
- * question never does. A hook's `additionalContext` puts the profile in every
- * session for sure.
+ * profile, read from mcp-server, with the engine guide (`./remap.ts`). A
+ * hook's `additionalContext` puts it in every session, even one that never
+ * searches for the deferred MCP tools.
  */
 
 import type { AgentProfile } from './directory.js';
@@ -27,15 +24,14 @@ const ticked = (ids: string[]) => ids.map((s) => `\`${s}\``).join(', ');
 /** The line asking the agent to read its skills, or '' when there are none. */
 function preloadLine(skills: string[]): string {
   return skills.length
-    ? `Before your first task, read each of its skills with \`iii_call\` (\`directory::skills::get\`, \`{ id }\`): ${ticked(skills)}.`
+    ? `First read these skills with \`directory::skills::get { id }\`: ${ticked(skills)}.`
     : '';
 }
 
 /**
- * A profile as instructions in Claude Code: the engine guide, its prompt,
- * then the line asking for its skills and the MCP ones. The claude-code
- * worker imports this (its build copies this module): it appends this text
- * to headless turns and terminal sessions, which have no SessionStart hook.
+ * A profile as instructions outside the harness: the guide, the prompt, the
+ * skills to read. The claude-code worker imports this (its build copies this
+ * module) and appends it to headless turns and terminal sessions.
  */
 export function profileText(profile: AgentProfile): string {
   const prompt = (profile.system_prompt ?? '').trim();
@@ -51,17 +47,16 @@ export function sessionStartOutput(result: { profile: AgentProfile } | { error: 
     // load the profile gets the profile fix.
     const fix = hasHelp(result.error) ? '' : ` ${help('profile')}`;
     return output(
-      `The iii plugin could not load the \`${DEFAULT_PROFILE}\` agent profile from mcp-server at session start: ${result.error}${fix} When the user asks for anything that needs the engine, tell the user this, with the fix and its link. If the \`iii\` CLI reaches the engine, read the profile with \`iii call directory::agents::get id=${DEFAULT_PROFILE}\`, follow its \`system_prompt\`, and work through the CLI.\n\n${ENGINE_GUIDE}`,
+      `The iii plugin could not load the \`${DEFAULT_PROFILE}\` profile from mcp-server: ${result.error}${fix} Tell the user this, with the fix and link, when they need the engine. If the \`iii\` CLI works, load the profile with \`iii call directory::agents::get id=${DEFAULT_PROFILE}\` and follow it.\n\n${ENGINE_GUIDE}`,
     );
   }
   const { profile } = result;
   const id = profile.id || DEFAULT_PROFILE;
-  const header = `Your iii agent profile is \`${id}\`, loaded by the iii plugin at session start from the engine's mcp-server. Follow it for this session, until /iii:profile or /iii:<profile> loads another.\n\n${ENGINE_GUIDE}`;
-  const preload = `\n\n${preloadLine(withMcpSkills(profile.skills))}`;
-  const body = `${header}${preload}\n\n<profile id="${id}">\n${profile.system_prompt ?? ''}\n</profile>`;
+  const header = `Your iii profile is \`${id}\`, loaded at session start. Follow it until /iii:profile or /iii:<profile> loads another.\n\n${ENGINE_GUIDE}`;
+  const body = `${header}\n\n${preloadLine(withMcpSkills(profile.skills))}\n\n<profile id="${id}">\n${profile.system_prompt ?? ''}\n</profile>`;
   if (body.length < MAX_CONTEXT) return output(body);
   return output(
     // Bounded whatever the profile holds: no prompt, no skill list.
-    `${header}\n\nThe profile is too long to include here: load it now with \`iii_get_agent\` (\`activate: true\`, id \`${id}\`), or \`iii call directory::agents::get id=${id}\`, follow its \`system_prompt\`, and read each id in its \`skills\`, and ${ticked(withMcpSkills())}, with \`directory::skills::get\` (\`{ id }\`).`,
+    `${header}\n\nThe profile is too long to include: load it with \`iii_get_agent\` (\`activate: true\`, id \`${id}\`) or \`iii call directory::agents::get id=${id}\`, then read its skills and ${ticked(withMcpSkills())} with \`directory::skills::get { id }\`.`,
   );
 }

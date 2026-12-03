@@ -55,16 +55,12 @@ ${ENGINE_GUIDE}
 
 /** And what to say when neither way reaches it. */
 export const UNREACHABLE_NOTE = `
-If one way into the engine is missing or cannot connect, use the other. If
-neither works, stop and tell the user what failed, quoting the errors. (The
-\`iii_*\` MCP tools come from the \`mcp-server\` worker at \`III_MCP_URL\`,
-default \`http://127.0.0.1:3111/mcp\`; the \`iii\` CLI finds the engine through
-\`III_URL\` or the working directory's compose file.) An error from the iii
-plugin ends with its fix and a link: pass both on. Otherwise point to the
-matching entry in the troubleshooting guide,
-https://github.com/iii-hq/agent-plugins-claude#troubleshooting (for example
-"The iii tools are missing in Claude Code" or "A call is forbidden"). Never
-retry a forbidden call the other way.
+If one way into the engine fails, use the other. If both fail, stop and tell
+the user, quoting the errors and passing on any fix and link a plugin error
+ends with; else point to
+https://github.com/iii-hq/agent-plugins-claude#troubleshooting. (MCP:
+\`III_MCP_URL\`, default \`http://127.0.0.1:3111/mcp\`; CLI: \`III_URL\` or the
+compose file.)
 `;
 
 export function profileCommand(row: AgentRow): PluginFile {

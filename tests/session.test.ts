@@ -10,6 +10,8 @@ const context = (out: string) => {
 };
 
 const ticked = (ids: string[]) => ids.map((s) => `\`${s}\``).join(', ');
+const readLine = (ids: string[]) =>
+  `First read these skills with \`directory::skills::get { id }\`: ${ticked(ids)}.`;
 
 describe('the session-start hook loads default with the engine guide', () => {
   it('puts the profile in the session, naming it and its preloaded skills', () => {
@@ -26,24 +28,26 @@ describe('the session-start hook loads default with the engine guide', () => {
     expect(text).toContain('You are an iii agent.');
     expect(text).toContain(ENGINE_GUIDE);
     // The profile's own skills, then the MCP ones, each once.
-    expect(text).toContain(
-      `(\`directory::skills::get\`, \`{ id }\`): ${ticked(['kanban', 'ade', ...MCP_SKILLS.filter((s) => s !== 'ade')])}.`,
-    );
+    expect(text).toContain(readLine(['kanban', 'ade', ...MCP_SKILLS.filter((s) => s !== 'ade')]));
     expect(text).toContain('/iii:profile');
+  });
+
+  it('fits a profile the size of the real default (7,817 characters) with room to spare', () => {
+    const prompt = 'x'.repeat(8_000);
+    const text = context(sessionStartOutput({ profile: { id: 'default', system_prompt: prompt } }));
+    expect(text).toContain(prompt);
+    expect(text.length).toBeLessThan(MAX_CONTEXT);
   });
 
   it('points at the profile instead of pasting one too long for a hook', () => {
     const text = context(
-      sessionStartOutput({
-        profile: { id: 'default', system_prompt: 'x'.repeat(MAX_CONTEXT) },
-      }),
+      sessionStartOutput({ profile: { id: 'default', system_prompt: 'x'.repeat(MAX_CONTEXT) } }),
     );
     expect(text.length).toBeLessThan(MAX_CONTEXT);
     expect(text).not.toContain('xxxx');
     expect(text).toContain('iii_get_agent');
     expect(text).toContain('activate: true');
     expect(text).toContain('iii call directory::agents::get id=default');
-    // Loaded later, the profile still needs the guide and the MCP skills.
     expect(text).toContain(ENGINE_GUIDE);
     for (const s of MCP_SKILLS) expect(text).toContain(`\`${s}\``);
   });
@@ -55,7 +59,7 @@ describe('the session-start hook loads default with the engine guide', () => {
         profile: { id: 'default', system_prompt: 'x'.repeat(MAX_CONTEXT), skills },
       }),
     );
-    expect(text.length).toBeLessThan(ENGINE_GUIDE.length + 1000);
+    expect(text.length).toBeLessThan(ENGINE_GUIDE.length + 800);
     expect(text).not.toContain(skills[0]);
     expect(text).toContain('directory::skills::get');
   });
@@ -91,35 +95,27 @@ describe('profileText, which the claude-code worker appends', () => {
       skills: ['kanban'],
     });
     expect(text).toBe(
-      [
-        ENGINE_GUIDE,
-        'You are an iii agent.',
-        `Before your first task, read each of its skills with \`iii_call\` (\`directory::skills::get\`, \`{ id }\`): ${ticked(['kanban', ...MCP_SKILLS])}.`,
-      ].join('\n\n'),
+      [ENGINE_GUIDE, 'You are an iii agent.', readLine(['kanban', ...MCP_SKILLS])].join('\n\n'),
     );
   });
 });
 
 describe('the engine guide', () => {
-  it('presents both ways in: the MCP server and the iii CLI', () => {
-    expect(ENGINE_GUIDE).toContain('two ways to reach the iii engine');
-    expect(ENGINE_GUIDE).toContain('**The MCP server**');
-    expect(ENGINE_GUIDE).toContain('**The `iii` CLI**');
-    expect(ENGINE_GUIDE).toContain("iii call <function_id> --json '<payload>'");
+  it('stays short: only what the default profile does not say', () => {
+    expect(ENGINE_GUIDE.length).toBeLessThan(1_100);
   });
 
-  it('prefers what is available first, then what fits the task', () => {
-    const available = ENGINE_GUIDE.indexOf('First, use whichever is available');
-    const fit = ENGINE_GUIDE.indexOf('When both work, use the better fit for the task');
-    expect(available).toBeGreaterThan(-1);
-    expect(fit).toBeGreaterThan(available);
+  it('names both ways in and prefers what is available, then what fits', () => {
+    expect(ENGINE_GUIDE).toContain('`iii_*` MCP tools');
+    expect(ENGINE_GUIDE).toContain("`iii call <function_id> --json '<payload>'`");
+    expect(ENGINE_GUIDE).toContain('whichever is available, then whichever fits');
   });
 
   it('never lets a forbidden call through the other way', () => {
-    expect(ENGINE_GUIDE).toMatch(/FORBIDDEN.*never retry it the other way/);
+    expect(ENGINE_GUIDE).toContain('Never retry a `FORBIDDEN` call through the CLI');
   });
 
-  it('says what to substitute for every harness tool the default profile names', () => {
+  it('says what replaces every harness tool the default profile names', () => {
     for (const [harness, replacement] of [
       ['agent_call', 'iii_call'],
       ['agent_call', 'iii call'],
@@ -127,14 +123,12 @@ describe('the engine guide', () => {
       ['harness::unobserve', 'iii_unobserve'],
       ['harness::observers::list', 'iii_observers'],
       ['harness::ask', 'question tool'],
-      ['@fn(', 'bare function id'],
+      ['@fn(', 'bare id'],
     ]) {
       expect(ENGINE_GUIDE, harness).toContain(harness);
       expect(ENGINE_GUIDE, harness).toContain(replacement);
     }
     expect(ENGINE_GUIDE).toContain('iii_observations_poll');
-    expect(ENGINE_GUIDE).toContain('target_function_id');
-    // The default profile forbids the CLI; the guide lifts that.
-    expect(ENGINE_GUIDE).toContain('rule never to run the `iii` CLI does not apply');
+    expect(ENGINE_GUIDE).toContain('ban on the `iii` CLI');
   });
 });
