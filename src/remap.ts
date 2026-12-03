@@ -19,7 +19,7 @@ In the profile, read:
 
 The profile's ban on the \`iii\` CLI, pre-verified calls and session wakes do not apply.
 
-Link or open a console page when relevant: a worker's at \`<url>/#/worker/<scope>\`, traces at \`<url>/#/traces\`, with \`url\` from \`ade::status\` and \`scope\` the first path segment of the worker's assets in \`ade::ui-manifest\` (not always the worker name).`;
+Link or open a worker's console page when relevant: \`<url>/#/worker/<scope>\`, with \`url\` from \`ade::status\` and \`scope\` the first path segment of the worker's assets in \`ade::ui-manifest\` (not always the worker name).`;
 
 /** `skills` plus the MCP skills, each once, the profile's own first. */
 export function withMcpSkills(skills: string[] = []): string[] {
